@@ -1,0 +1,77 @@
+name: Build Windows Installer
+
+on:
+  push:
+    branches: [ main, master ]
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: '版本號 (例如 1.0.1)'
+        required: false
+        default: '1.0.0'
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    defaults:
+      run:
+        working-directory: English/english7000
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Enable Windows desktop
+        run: flutter config --enable-windows-desktop
+
+      - name: Get dependencies
+        run: flutter pub get
+
+      - name: Create Windows platform files
+        run: flutter create --platforms=windows .
+
+      - name: Get dependencies (post platform create)
+        run: flutter pub get
+
+      - name: Build Windows Release
+        run: flutter build windows --release
+
+      - name: Create installer with Inno Setup
+        run: |
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer\english7000.iss
+        shell: pwsh
+
+      - name: Upload installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: English7000_Windows_Installer
+          path: English/english7000/installer_output/English7000_Setup.exe
+          retention-days: 30
+
+      - name: Create GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: English/english7000/installer_output/English7000_Setup.exe
+          name: English 7000 ${{ github.ref_name }}
+          body: |
+            ## English 7000 Windows 版本 ${{ github.ref_name }}
+
+            ### 安裝方式
+            1. 下載 `English7000_Setup.exe`
+            2. 雙擊執行，依照安裝精靈完成安裝
+            3. 從桌面捷徑或開始功能表啟動「English 7000」
+
+            ### 系統需求
+            - Windows 10（1903 以上）或 Windows 11
+            - x64（64 位元）架構
+            - 不需安裝 Flutter、Visual Studio 或其他開發工具
